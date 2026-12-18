@@ -12,13 +12,20 @@
                     <h4 class="siska-title mb-0"><i class="fas fa-chart-bar me-2"></i>Ringkasan SISKA</h4>
                     <small class="text-muted">Sistem Informasi Kepegawaian — klik angka untuk lihat detail karyawan</small>
                 </div>
-                <span class="badge siska-badge-total px-3 py-2 fs-6">
-                    <i class="fas fa-users me-1"></i>Total:
-                    <strong class="drill-trigger ms-1 siska-link" data-type="status" data-value=""
-                        data-label="Semua Karyawan">
-                        {{ number_format($totalKaryawan) }}
-                    </strong> Karyawan
-                </span>
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <span class="badge siska-badge-total px-3 py-2 fs-6">
+                        <i class="fas fa-users me-1"></i>Total:
+                        <strong class="drill-trigger ms-1 siska-link" data-type="status" data-value=""
+                            data-label="Semua Karyawan">
+                            {{ number_format($totalKaryawan) }}
+                        </strong> Karyawan
+                    </span>
+                    {{-- Tombol Export PPT --}}
+                    {{-- <button type="button" class="btn btn-sm siska-btn-export-ppt" data-bs-toggle="modal"
+                        data-bs-target="#exportPptModal">
+                        <i class="fas fa-file-powerpoint me-1"></i>Export PPT
+                    </button> --}}
+                </div>
             </div>
         </div>
 
@@ -1037,6 +1044,184 @@
         </div>
     </div>
 
+    <div class="modal fade" id="exportPptModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-md modal-dialog-centered">
+            <div class="modal-content siska-export-modal">
+                <div class="modal-header"
+                    style="background:linear-gradient(135deg,#1e293b 0%,#334155 100%);border-bottom:none;">
+                    <div>
+                        <h5 class="modal-title mb-0" style="color:#fff;font-weight:700;">
+                            <i class="fas fa-file-powerpoint me-2" style="color:#ff6b6b;"></i>Export ke PowerPoint
+                        </h5>
+                        <small style="color:rgba(255,255,255,.6);font-size:.75rem;">Pilih section yang ingin
+                            diekspor</small>
+                    </div>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+
+                <form method="GET" action="{{ route('reports.ringkasan-siska.export-ppt') }}" id="exportPptForm"
+                    target="_blank">
+                    {{-- Pass semua filter aktif sebagai hidden input --}}
+                    @foreach ($currentFilters as $key => $val)
+                        <input type="hidden" name="filter_{{ $key }}" value="{{ $val }}">
+                    @endforeach
+                    {{-- Override: gunakan nama sesuai baseQuery --}}
+                    <input type="hidden" name="filter_perusahaan" value="{{ $currentFilters['perusahaan'] }}">
+                    <input type="hidden" name="filter_wilker" value="{{ $currentFilters['wilker'] }}">
+                    <input type="hidden" name="filter_area" value="{{ $currentFilters['area'] }}">
+                    <input type="hidden" name="filter_status" value="{{ $currentFilters['status'] }}">
+                    <input type="hidden" name="filter_kontrak" value="{{ $currentFilters['kontrak'] }}">
+                    <input type="hidden" name="filter_departemen" value="{{ $currentFilters['departemen'] }}">
+                    <input type="hidden" name="filter_tgl_masuk_dari" value="{{ $currentFilters['tgl_masuk_dari'] }}">
+                    <input type="hidden" name="filter_tgl_masuk_sampai"
+                        value="{{ $currentFilters['tgl_masuk_sampai'] }}">
+                    <input type="hidden" name="filter_tgl_phk_dari" value="{{ $currentFilters['tgl_phk_dari'] }}">
+                    <input type="hidden" name="filter_tgl_phk_sampai" value="{{ $currentFilters['tgl_phk_sampai'] }}">
+                    <input type="hidden" name="filter_include_top_mgmt"
+                        value="{{ $currentFilters['include_top_mgmt'] ?? '0' }}">
+
+                    <div class="modal-body px-4 py-3">
+
+                        {{-- Filter aktif info --}}
+                        @if (array_filter($currentFilters))
+                            <div class="siska-export-filter-info mb-3">
+                                <i class="fas fa-filter me-1"></i>
+                                <strong>Filter aktif akan diterapkan</strong> ke semua section
+                            </div>
+                        @else
+                            <div class="siska-export-filter-info siska-export-filter-all mb-3">
+                                <i class="fas fa-database me-1"></i>
+                                Mengekspor <strong>semua data</strong> (tidak ada filter aktif)
+                            </div>
+                        @endif
+
+                        {{-- Section checkboxes --}}
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <span class="fw-semibold" style="font-size:.85rem;color:#374151;">Pilih Section:</span>
+                            <div class="d-flex gap-2">
+                                <button type="button" class="btn btn-xs siska-btn-check-all" id="btnCheckAll">
+                                    <i class="fas fa-check-square me-1"></i>Semua
+                                </button>
+                                <button type="button" class="btn btn-xs siska-btn-check-none" id="btnCheckNone">
+                                    <i class="fas fa-square me-1"></i>Batal
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="siska-section-grid">
+                            @php
+                                $sectionList = [
+                                    [
+                                        'key' => 'statistik',
+                                        'icon' => 'fa-chart-pie',
+                                        'color' => '#1e293b',
+                                        'label' => 'Statistik Utama',
+                                        'desc' => 'Total, Aktif, Non-Aktif, Calon, Gender',
+                                    ],
+                                    [
+                                        'key' => 'per_pt',
+                                        'icon' => 'fa-building',
+                                        'color' => '#1a6fcf',
+                                        'label' => 'Per Perusahaan (PT)',
+                                        'desc' => 'Jumlah karyawan per PT + chart',
+                                    ],
+                                    [
+                                        'key' => 'bidang_usaha',
+                                        'icon' => 'fa-industry',
+                                        'color' => '#0d9488',
+                                        'label' => 'Bidang Usaha',
+                                        'desc' => 'Pembagian per bidang usaha + chart',
+                                    ],
+                                    [
+                                        'key' => 'wilayah',
+                                        'icon' => 'fa-map',
+                                        'color' => '#4c6ef5',
+                                        'label' => 'Wilayah Kerja',
+                                        'desc' => 'Pusat & cabang per wilayah',
+                                    ],
+                                    [
+                                        'key' => 'area_kerja',
+                                        'icon' => 'fa-sitemap',
+                                        'color' => '#0891b2',
+                                        'label' => 'Area Kerja',
+                                        'desc' => 'Distribusi per area kerja',
+                                    ],
+                                    [
+                                        'key' => 'departemen',
+                                        'icon' => 'fa-layer-group',
+                                        'color' => '#d97706',
+                                        'label' => 'Per Departemen',
+                                        'desc' => 'Jumlah per departemen + chart',
+                                    ],
+                                    [
+                                        'key' => 'kontrak',
+                                        'icon' => 'fa-file-contract',
+                                        'color' => '#dc2626',
+                                        'label' => 'Tipe Kontrak',
+                                        'desc' => 'PKWT, PKWTT, dll + chart',
+                                    ],
+                                    [
+                                        'key' => 'jabatan',
+                                        'icon' => 'fa-user-tag',
+                                        'color' => '#7c3aed',
+                                        'label' => 'Per Jabatan',
+                                        'desc' => 'Top 20 jabatan terbanyak',
+                                    ],
+                                    [
+                                        'key' => 'matrix_wilayah',
+                                        'icon' => 'fa-map-pin',
+                                        'color' => '#0f766e',
+                                        'label' => 'Matrix Dept × Wilayah',
+                                        'desc' => 'Cross-analysis departemen & wilayah',
+                                    ],
+                                    [
+                                        'key' => 'matrix_pt',
+                                        'icon' => 'fa-th',
+                                        'color' => '#4338ca',
+                                        'label' => 'Matrix Dept × PT',
+                                        'desc' => 'Cross-analysis departemen & perusahaan',
+                                    ],
+                                ];
+                            @endphp
+
+                            @foreach ($sectionList as $sec)
+                                <label class="siska-section-item" for="sec_{{ $sec['key'] }}">
+                                    <input type="checkbox" name="sections[]" id="sec_{{ $sec['key'] }}"
+                                        value="{{ $sec['key'] }}" class="siska-sec-checkbox" checked>
+                                    <div class="siska-sec-icon"
+                                        style="background:{{ $sec['color'] }}20;color:{{ $sec['color'] }};">
+                                        <i class="fas {{ $sec['icon'] }}"></i>
+                                    </div>
+                                    <div class="siska-sec-text">
+                                        <div class="fw-semibold">{{ $sec['label'] }}</div>
+                                        <small class="text-muted">{{ $sec['desc'] }}</small>
+                                    </div>
+                                    <div class="siska-sec-check"><i class="fas fa-check"></i></div>
+                                </label>
+                            @endforeach
+                        </div>
+
+                        <div class="mt-3" id="exportCountInfo"
+                            style="font-size:.78rem;color:#64748b;text-align:center;">
+                            <i class="fas fa-info-circle me-1"></i>
+                            <span id="exportCountText">10 section dipilih — estimasi ~11 slide</span>
+                        </div>
+                    </div>
+
+                    <div class="modal-footer"
+                        style="background:#f8fafc;border-top:1px solid #e2e8f0;padding:.75rem 1.25rem;">
+                        <button type="button" class="btn btn-sm btn-outline-secondary px-3" data-bs-dismiss="modal">
+                            <i class="fas fa-times me-1"></i>Batal
+                        </button>
+                        <button type="submit" class="btn btn-sm siska-btn-export-submit px-4" id="btnExportSubmit">
+                            <i class="fas fa-download me-1"></i>Download PPT
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
 @endsection
 
 @push('styles')
@@ -1663,6 +1848,180 @@
         .siska-toggle-input:checked+.siska-toggle-label .siska-toggle-thumb::after {
             transform: translateX(14px);
         }
+
+        .siska-btn-export-ppt {
+            background: linear-gradient(135deg, #c0392b, #e74c3c);
+            color: #fff;
+            border: none;
+            border-radius: 8px;
+            font-weight: 600;
+            font-size: .8rem;
+            padding: .4rem 1rem;
+            transition: all .2s;
+            box-shadow: 0 2px 8px rgba(220, 38, 38, .3);
+        }
+
+        .siska-btn-export-ppt:hover {
+            background: linear-gradient(135deg, #a93226, #c0392b);
+            color: #fff;
+            transform: translateY(-1px);
+            box-shadow: 0 4px 14px rgba(220, 38, 38, .4);
+        }
+
+        .siska-export-modal .modal-content {
+            border: none;
+            border-radius: 14px;
+            overflow: hidden;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, .18);
+        }
+
+        .siska-export-filter-info {
+            background: #eff6ff;
+            border: 1px solid #bfdbfe;
+            color: #1d4ed8;
+            padding: .5rem .75rem;
+            border-radius: 8px;
+            font-size: .8rem;
+        }
+
+        .siska-export-filter-all {
+            background: #f0fdf4;
+            border-color: #bbf7d0;
+            color: #166534;
+        }
+
+        .siska-section-grid {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            max-height: 380px;
+            overflow-y: auto;
+            padding-right: 4px;
+        }
+
+        .siska-section-grid::-webkit-scrollbar {
+            width: 4px;
+        }
+
+        .siska-section-grid::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 4px;
+        }
+
+        .siska-section-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: .55rem .75rem;
+            border: 1.5px solid #e2e8f0;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: all .15s;
+            background: #fff;
+            user-select: none;
+        }
+
+        .siska-section-item:hover {
+            border-color: #93c5fd;
+            background: #f0f7ff;
+        }
+
+        .siska-section-item:has(.siska-sec-checkbox:checked) {
+            border-color: #3b82f6;
+            background: #eff6ff;
+        }
+
+        .siska-sec-checkbox {
+            position: absolute;
+            opacity: 0;
+            width: 0;
+            height: 0;
+        }
+
+        .siska-sec-icon {
+            width: 34px;
+            height: 34px;
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: .85rem;
+            flex-shrink: 0;
+        }
+
+        .siska-sec-text {
+            flex: 1;
+            min-width: 0;
+        }
+
+        .siska-sec-text .fw-semibold {
+            font-size: .83rem;
+            color: #1e293b;
+        }
+
+        .siska-sec-text small {
+            font-size: .72rem;
+        }
+
+        .siska-sec-check {
+            width: 22px;
+            height: 22px;
+            border-radius: 50%;
+            border: 2px solid #cbd5e1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: .65rem;
+            color: transparent;
+            flex-shrink: 0;
+            transition: all .15s;
+        }
+
+        .siska-section-item:has(.siska-sec-checkbox:checked) .siska-sec-check {
+            background: #3b82f6;
+            border-color: #3b82f6;
+            color: #fff;
+        }
+
+        .siska-btn-check-all,
+        .siska-btn-check-none {
+            font-size: .7rem;
+            padding: 2px 8px;
+            border-radius: 6px;
+            border: 1px solid #e2e8f0;
+            background: #f8fafc;
+            color: #475569;
+        }
+
+        .siska-btn-check-all:hover {
+            background: #eff6ff;
+            border-color: #93c5fd;
+            color: #1d4ed8;
+        }
+
+        .siska-btn-check-none:hover {
+            background: #fef2f2;
+            border-color: #fca5a5;
+            color: #991b1b;
+        }
+
+        .siska-btn-export-submit {
+            background: linear-gradient(135deg, #1e293b, #334155);
+            color: #fff;
+            border: none;
+            border-radius: 8px;
+            font-weight: 600;
+        }
+
+        .siska-btn-export-submit:hover {
+            background: linear-gradient(135deg, #0f172a, #1e293b);
+            color: #fff;
+        }
+
+        .siska-btn-export-submit:disabled {
+            opacity: .5;
+            cursor: not-allowed;
+        }
     </style>
 @endpush
 
@@ -1670,6 +2029,51 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
     <script>
         document.addEventListener('DOMContentLoaded', function() {
+            (function() {
+                const form = document.getElementById('exportPptForm');
+                const checkboxes = document.querySelectorAll('.siska-sec-checkbox');
+                const countText = document.getElementById('exportCountText');
+                const submitBtn = document.getElementById('btnExportSubmit');
+                const btnAll = document.getElementById('btnCheckAll');
+                const btnNone = document.getElementById('btnCheckNone');
+
+                function updateCount() {
+                    const checked = document.querySelectorAll('.siska-sec-checkbox:checked').length;
+                    const slides = checked + 1; // +1 untuk cover
+                    countText.textContent = checked + ' section dipilih — estimasi ~' + slides + ' slide';
+                    submitBtn.disabled = checked === 0;
+                }
+
+                checkboxes.forEach(cb => cb.addEventListener('change', updateCount));
+                btnAll.addEventListener('click', () => {
+                    checkboxes.forEach(cb => cb.checked = true);
+                    updateCount();
+                });
+                btnNone.addEventListener('click', () => {
+                    checkboxes.forEach(cb => cb.checked = false);
+                    updateCount();
+                });
+
+                // Loading state saat submit
+                form.addEventListener('submit', function(e) {
+                    const checked = document.querySelectorAll('.siska-sec-checkbox:checked').length;
+                    if (checked === 0) {
+                        e.preventDefault();
+                        alert('Pilih minimal satu section!');
+                        return;
+                    }
+                    submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i>Generating...';
+                    submitBtn.disabled = true;
+                    // Re-enable setelah 8 detik (download biasanya sudah mulai)
+                    setTimeout(() => {
+                        submitBtn.innerHTML =
+                        '<i class="fas fa-download me-1"></i>Download PPT';
+                        submitBtn.disabled = false;
+                    }, 8000);
+                });
+
+                updateCount();
+            })();
 
             const DETAIL_URL = '{{ route('reports.ringkasan-siska.detail') }}';
             const JABATAN_URL = '{{ route('reports.ringkasan-siska.jabatan', ':dep') }}';

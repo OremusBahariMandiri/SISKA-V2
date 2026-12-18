@@ -5,61 +5,27 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Hash;
-use App\Rules\RecaptchaRule;
-use App\Models\User;
 
 class LoginController extends Controller
 {
     /**
-     * Display the login view.
+     * Halaman login lokal dinonaktifkan — aplikasi ini sekarang full SSO
+     * lewat Portal Oremus Group. Siapapun yang mampir ke /login langsung
+     * dilempar ke halaman login Portal.
      */
     public function showLoginForm()
     {
-        return view('auth.login');
+        return redirect()->away($this->portalLoginUrl());
     }
+
     /**
-     * Handle an incoming authentication request.
+     * Jaga-jaga kalau ada yang masih submit form lama / bookmark lama
+     * yang POST ke /login — tetap lempar ke Portal, jangan proses
+     * login manual lagi.
      */
     public function login(Request $request)
     {
-        // Validasi input termasuk reCAPTCHA
-        $request->validate([
-            'nik_kry' => ['required', 'string'],
-            'password' => ['required', 'string'],
-            // 'g-recaptcha-response' => ['required', new RecaptchaRule],
-        ], [
-            'nik_kry.required' => 'NRK Karyawan wajib diisi.',
-            'password.required' => 'Password wajib diisi.',
-            // 'g-recaptcha-response.required' => 'Silakan centang "Saya bukan robot"',
-            //test
-        ]);
-
-        // Cari user berdasarkan NikKry
-        $user = User::where('nik_kry', $request->nik_kry)->first();
-
-        // Debug: Uncomment untuk debugging
-        // dd([
-        //     'input_password' => $request->password,
-        //     'stored_password' => $user ? $user->PasswordKry : 'User not found',
-        //     'hash_check' => $user ? Hash::check($request->password, $user->PasswordKry) : false
-        // ]);
-
-        // Cek apakah user ditemukan dan password cocok
-        if ($user && Hash::check($request->password, $user->password_kry)) {
-            // Login berhasil
-            Auth::login($user, $request->boolean('remember'));
-
-            $request->session()->regenerate();
-
-            // Redirect ke home atau intended URL
-            return redirect()->intended('/home');
-        }
-
-        // Login gagal - kembalikan dengan error
-        return back()->withErrors([
-            'nik_kry' => 'NRK atau password yang Anda masukkan tidak valid.',
-        ])->onlyInput('Ninik_kry');
+        return redirect()->away($this->portalLoginUrl());
     }
 
     /**
@@ -72,6 +38,19 @@ class LoginController extends Controller
         $request->session()->invalidate();
         $request->session()->regenerateToken();
 
-        return redirect('/login');
+        return redirect()->away($this->portalLoginUrl());
+    }
+
+    private function portalLoginUrl(): string
+    {
+        $portalUrl = rtrim(env('SSO_PORTAL_URL', ''), '/');
+        $appCode = env('SSO_APP_CODE');
+
+        if ($portalUrl && $appCode) {
+            return $portalUrl . '/login?app=' . urlencode($appCode);
+        }
+
+        // fallback kalau env belum lengkap, biar tidak error 500
+        return '/login';
     }
 }

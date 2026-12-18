@@ -8,10 +8,25 @@ use Illuminate\Http\Request;
 class Authenticate extends Middleware
 {
     /**
-     * Get the path the user should be redirected to when they are not authenticated.
+     * Saat user belum login, arahkan ke halaman login Portal SSO
+     * (bukan ke halaman login lokal aplikasi ini), dengan membawa
+     * kode aplikasi ini supaya Portal tahu harus redirect balik
+     * ke mana setelah user berhasil login.
      */
     protected function redirectTo(Request $request): ?string
     {
-        return $request->expectsJson() ? null : route('login');
+        if ($request->expectsJson()) {
+            return null;
+        }
+
+        $portalUrl = rtrim(env('SSO_PORTAL_URL', ''), '/');
+        $appCode = env('SSO_APP_CODE');
+
+        if ($portalUrl && $appCode) {
+            return $portalUrl . '/login?app=' . urlencode($appCode);
+        }
+
+        // fallback jika env belum lengkap, biar tidak error 500
+        return route('login');
     }
 }

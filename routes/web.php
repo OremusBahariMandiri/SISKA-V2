@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AiController;
 use App\Http\Controllers\Auth\LoginController;
+use App\Http\Controllers\Auth\SsoCallbackController;
 use App\Http\Controllers\Data\DataDokumenController;
 use App\Http\Controllers\Data\DataDokumenHrdController;
 use App\Http\Controllers\Data\DataDokumenHrdLaporanController;
@@ -48,6 +49,10 @@ Route::middleware('guest')->group(function () {
     Route::get('login', [LoginController::class, 'showLoginForm'])->name('login');
     Route::post('login', [LoginController::class, 'login']);
 });
+
+// Callback dari Portal SSO (Oremus SSO) — publik, tanpa middleware guest/auth,
+// karena user belum tentu dalam kondisi login saat tiba di sini.
+Route::get('sso/callback', [SsoCallbackController::class, 'callback'])->name('sso.callback');
 
 Route::middleware('auth')->group(function () {
     Route::post('logout', [LoginController::class, 'logout'])->name('logout');
@@ -286,6 +291,8 @@ Route::middleware('auth')->group(function () {
 
 
     Route::prefix('reports')->name('reports.')->group(function () {
+        Route::get('reports/ringkasan-siska/export-ppt', [RingkasanSiskaController::class, 'exportPpt'])
+            ->name('ringkasan-siska.export-ppt');
 
         Route::get('/ringkasan-siska', [RingkasanSiskaController::class, 'index'])
             ->name('ringkasan-siska.index');

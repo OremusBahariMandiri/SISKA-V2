@@ -10,6 +10,7 @@ use App\Models\DataMaster\Perusahaan;
 use App\Models\DataMaster\WilayahKerja;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use App\Services\SiskaPresentation;
 
 class RingkasanSiskaController extends Controller
 {
@@ -509,5 +510,224 @@ class RingkasanSiskaController extends Controller
             'departemen' => $namaDep,
             'data'       => $rows,
         ]);
+    }
+
+    public function exportPpt(Request $request)
+    {
+        // Section yang dipilih user
+        $sections = $request->input('sections', []);
+        if (empty($sections)) {
+            return back()->with('error', 'Pilih minimal satu section untuk diekspor.');
+        }
+
+        // Re-run query sama seperti index() untuk ambil data
+        $base = $this->baseQuery($request);
+
+        $totalKaryawan = (clone $base)->count();
+        $statAktif     = (clone $base)->where('sts_kry', 'AKTIF')->count();
+        $statNonAktif  = (clone $base)->where('sts_kry', 'NON-AKTIF')->count();
+        $statCalon     = (clone $base)->where('sts_kry', 'CALON')->count();
+        $statLakiLaki  = (clone $base)->where('sex', 'LAKI-LAKI')->count();
+        $statPerempuan = (clone $base)->where('sex', 'PEREMPUAN')->count();
+
+        // Per PT
+        $perPT = (clone $base)
+            ->select('perusahaan', DB::raw('COUNT(*) as jumlah'))
+            ->whereNotNull('perusahaan')
+            ->groupBy('perusahaan')
+            ->get()
+            ->map(function ($r) {
+                $p = Perusahaan::find($r->perusahaan);
+                return [
+                    'id'        => (int) $r->perusahaan,
+                    'label'     => $p->nama_prs1 ?? 'Tidak Diketahui',
+                    'singkatan' => $p->nama_prs2 ?? '-',
+                    'bidang'    => $p->bidang_ush ?? '-',
+                    'jumlah'    => (int) $r->jumlah,
+                ];
+            })->sortByDesc('jumlah')->values();
+
+        $perBidangUsaha = $perPT
+            ->groupBy('bidang')
+            ->map(fn($g, $key) => ['label' => $key, 'jumlah' => $g->sum('jumlah')])
+            ->values()->sortByDesc('jumlah')->values();
+
+        $perPusatCabang = (clone $base)
+            ->select('wilker', DB::raw('COUNT(*) as jumlah'))
+            ->whereNotNull('wilker')
+            ->groupBy('wilker')
+            ->get()
+            ->map(fn($r) => ['id' => $r->wilker, 'label' => $r->wilker, 'jumlah' => (int) $r->jumlah])
+            ->sortByDesc('jumlah')->values();
+
+        $perUnitKerja = (clone $base)
+            ->select('unit_krj', DB::raw('COUNT(*) as jumlah'))
+            ->whereNotNull('unit_krj')
+            ->groupBy('unit_krj')
+            ->get()
+            ->map(function ($r) {
+                $wk  = WilayahKerja::find($r->unit_krj);
+                $skt = $wk?->singkatan_wk ? ' (' . $wk->singkatan_wk . ')' : '';
+                return [
+                    'id'      => (int) $r->unit_krj,
+                    'label'   => ($wk?->area_krj ?? 'Tidak Diketahui') . $skt,
+                    'wilayah' => $wk?->wilayah_krj ?? '-',
+                    'jumlah'  => (int) $r->jumlah,
+                ];
+            })->sortByDesc('jumlah')->values();
+
+        $perDepartemen = (clone $base)
+            ->select('departemen', DB::raw('COUNT(*) as jumlah'))
+            ->whereNotNull('departemen')
+            ->groupBy('departemen')
+            ->get()
+            ->map(function ($r) {
+                $dep = Departemen::find($r->departemen);
+                return [
+                    'id'        => (int) $r->departemen,
+                    'label'     => $dep->nama_dep ?? 'Tidak Diketahui',
+                    'singkatan' => $dep->singkatan_dep ?? '-',
+                    'jumlah'    => (int) $r->jumlah,
+                ];
+            })
+            ->groupBy('label')
+            ->map(fn($g) => [
+                'id'        => $g->first()['id'],
+                'label'     => $g->first()['label'],
+                'singkatan' => $g->first()['singkatan'],
+                'jumlah'    => $g->sum('jumlah'),
+            ])->values()->sortByDesc('jumlah')->values();
+
+        $perJabatan = (clone $base)
+            ->select('departemen', DB::raw('COUNT(*) as jumlah'))
+            ->whereNotNull('departemen')
+            ->groupBy('departemen')
+            ->get()
+            ->map(function ($r) {
+                $dep = Departemen::find($r->departemen);
+                return [
+                    'id'         => (int) $r->departemen,
+                    'label'      => $dep->nama_jbt ?? 'Tidak Diketahui',
+                    'singkatan'  => $dep->singkatan_jbt ?? '-',
+                    'departemen' => $dep->nama_dep ?? '-',
+                    'jumlah'     => (int) $r->jumlah,
+                ];
+            })->sortByDesc('jumlah')->values();
+
+        $perKontrak = (clone $base)
+            ->select('sts_ktr', DB::raw('COUNT(*) as jumlah'))
+            ->whereNotNull('sts_ktr')
+            ->groupBy('sts_ktr')
+            ->get()
+            ->map(function ($r) {
+                $ktr = KontrakKerja::find($r->sts_ktr);
+                return [
+                    'id'     => (int) $r->sts_ktr,
+                    'label'  => $ktr->nama_ktr ?? 'Tidak Diketahui',
+                    'kode'   => $ktr->singkatan_ktr ?? ($ktr->kode_ktr ?? '-'),
+                    'jumlah' => (int) $r->jumlah,
+                ];
+            })->sortByDesc('jumlah')->values();
+
+        // Matrix
+        $allWilayah = (clone $base)
+            ->select('wilker')->whereNotNull('wilker')
+            ->distinct()->orderBy('wilker')->pluck('wilker');
+
+        $allPT = (clone $base)
+            ->select('perusahaan')->whereNotNull('perusahaan')
+            ->distinct()->pluck('perusahaan')
+            ->map(fn($id) => [
+                'id'        => $id,
+                'singkatan' => Perusahaan::find($id)?->nama_prs2 ?? Perusahaan::find($id)?->nama_prs1 ?? '-',
+                'nama'      => Perusahaan::find($id)?->nama_prs1 ?? '-',
+            ])->values();
+
+        $depNames = $perDepartemen->pluck('label');
+        $depWilayahMatrix = collect();
+        $depPTMatrix      = collect();
+
+        foreach ($depNames as $depNama) {
+            $depIds = Departemen::where('nama_dep', $depNama)->pluck('id');
+
+            // Matrix Wilayah
+            $rowW = ['departemen' => $depNama, 'total' => 0, 'wilayah' => []];
+            foreach ($allWilayah as $wNama) {
+                $cnt = (clone $base)->whereIn('departemen', $depIds)->where('wilker', $wNama)->count();
+                $rowW['wilayah'][$wNama] = (int) $cnt;
+                $rowW['total'] += $cnt;
+            }
+            $depWilayahMatrix->push($rowW);
+
+            // Matrix PT
+            $rowP = ['departemen' => $depNama, 'total' => 0, 'pt' => []];
+            foreach ($allPT as $pt) {
+                $cnt = (clone $base)->whereIn('departemen', $depIds)->where('perusahaan', $pt['id'])->count();
+                $rowP['pt'][$pt['singkatan']] = ['jumlah' => (int) $cnt, 'id' => $pt['id']];
+                $rowP['total'] += $cnt;
+            }
+            $depPTMatrix->push($rowP);
+        }
+
+        // Label filter untuk tampil di cover slide
+        $perusahaanLabel = null;
+        if ($request->filter_perusahaan) {
+            $prs = Perusahaan::find($request->filter_perusahaan);
+            $perusahaanLabel = $prs?->nama_prs2 ?? $prs?->nama_prs1;
+        }
+        $areaLabel = null;
+        if ($request->filter_area) {
+            $wk = WilayahKerja::find($request->filter_area);
+            $areaLabel = $wk?->area_krj;
+        }
+        $kontrakLabel = null;
+        if ($request->filter_kontrak) {
+            $ktr = KontrakKerja::find($request->filter_kontrak);
+            $kontrakLabel = $ktr?->singkatan_ktr ?? $ktr?->nama_ktr;
+        }
+
+        // Bangun data array
+        $data = [
+            'totalKaryawan'    => $totalKaryawan,
+            'statAktif'        => $statAktif,
+            'statNonAktif'     => $statNonAktif,
+            'statCalon'        => $statCalon,
+            'statLakiLaki'     => $statLakiLaki,
+            'statPerempuan'    => $statPerempuan,
+            'perPT'            => $perPT,
+            'perBidangUsaha'   => $perBidangUsaha,
+            'perPusatCabang'   => $perPusatCabang,
+            'perUnitKerja'     => $perUnitKerja,
+            'perDepartemen'    => $perDepartemen,
+            'perJabatan'       => $perJabatan,
+            'perKontrak'       => $perKontrak,
+            'depWilayahMatrix' => $depWilayahMatrix,
+            'depPTMatrix'      => $depPTMatrix,
+            'allWilayah'       => $allWilayah,
+            'allPT'            => $allPT,
+        ];
+
+        $filters = [
+            'perusahaan_label' => $perusahaanLabel,
+            'wilker'           => $request->filter_wilker,
+            'area_label'       => $areaLabel,
+            'status'           => $request->filter_status,
+            'kontrak_label'    => $kontrakLabel,
+            'departemen'       => $request->filter_departemen,
+            'tgl_masuk_dari'   => $request->filter_tgl_masuk_dari,
+            'tgl_masuk_sampai' => $request->filter_tgl_masuk_sampai,
+            'tgl_phk_dari'     => $request->filter_tgl_phk_dari,
+            'tgl_phk_sampai'   => $request->filter_tgl_phk_sampai,
+        ];
+
+        // Generate PPT
+        $service = new SiskaPresentation($data, $sections, $filters);
+        $tmpPath = $service->build();
+
+        $filename = 'SISKA_' . now()->format('Ymd_His') . '.pptx';
+
+        return response()->download($tmpPath, $filename, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+        ])->deleteFileAfterSend(true);
     }
 }
